@@ -18,6 +18,7 @@ QUESTIONS = {
 }
 ROOMS = {}
 LOCK = threading.Lock()
+COLORS = {'es': ['Rojo', 'Azul', 'Amarillo', 'Verde'], 'en': ['Red', 'Blue', 'Yellow', 'Green']}
 
 
 def dispatch(path, data, origin, now):
@@ -28,7 +29,7 @@ def dispatch(path, data, origin, now):
         if len(ROOMS) >= 24:
             raise ValueError('room_limit')
         lang, mode = data['lang'], data['mode']
-        if lang not in QUESTIONS or mode not in ('quiz', 'reaction'):
+        if lang not in QUESTIONS or mode not in ('quiz', 'reaction', 'color'):
             raise ValueError('invalid_game')
         while True:
             code = ''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(5))
@@ -40,7 +41,7 @@ def dispatch(path, data, origin, now):
         host = secrets.token_urlsafe(24)
         ROOMS[code] = dict(lang=lang, mode=mode, players={}, phase='lobby',
                            winner=None, host=host, opens=0, seen=now, round=0,
-                           result=None, barred=set())
+                           result=None, barred=set(), target=None)
         return dict(room=code, host=host, url=url, qr=base64.b64encode(buf.getvalue()).decode())
     room = ROOMS[data['room']]
     room['seen'] = now
@@ -63,6 +64,8 @@ def dispatch(path, data, origin, now):
         room.update(winner=None, result=None, barred=set(), round=room['round'] + 1)
         if room['mode'] == 'reaction':
             room.update(phase='wait', opens=now + 1.8 + secrets.randbelow(2400) / 1000)
+        elif room['mode'] == 'color':
+            room.update(phase='open', target=secrets.randbelow(4))
         else:
             room['phase'] = 'open'
     elif path in ('/buzz', '/answer'):
@@ -72,7 +75,7 @@ def dispatch(path, data, origin, now):
             room['barred'].add(token)
             if len(room['barred']) == len(players):
                 room.update(phase='done', result='early')
-        if path == '/buzz' and room['phase'] == 'open' and token not in room['barred']:
+        if path == '/buzz' and room['phase'] == 'open' and room['mode'] != 'color' and token not in room['barred']:
             room['winner'] = token
             if room['mode'] == 'reaction':
                 players[token]['score'] += 1
@@ -85,19 +88,34 @@ def dispatch(path, data, origin, now):
             correct = data['choice'] == 1
             players[token]['score'] += int(correct)
             room.update(phase='done', result='win' if correct else 'wrong')
+        if path == '/answer' and room['phase'] == 'open' and room['mode'] == 'color' and token not in room['barred']:
+            if type(data.get('choice')) is not int or data['choice'] not in range(4):
+                raise ValueError('invalid_choice')
+            if data['choice'] == room['target']:
+                players[token]['score'] += 1
+                room.update(phase='done', winner=token, result='win')
+            else:
+                room['barred'].add(token)
+                if len(room['barred']) == len(players):
+                    room.update(phase='done', result='wrong')
     elif path != '/state':
         raise ValueError('unknown_route')
     question, answers = QUESTIONS[room['lang']]
+    is_host = isinstance(token, str) and secrets.compare_digest(room['host'], token)
+    if room['mode'] == 'color':
+        question = '¡Elige el color de la tele!' if room['lang'] == 'es' else 'Match the color on the TV!'
+        answers = COLORS[room['lang']]
     winner = room['winner']
     return dict(lang=room['lang'], mode=room['mode'], phase=room['phase'],
-                players=list(players.values()), winner=players[winner]['name'] if winner else None,
+                players=[p.copy() for p in players.values()], winner=players[winner]['name'] if winner else None,
+                color=room['target'] if is_host and room['mode'] == 'color' else None,
                 mine=winner is not None and winner == token, barred=token in room['barred'],
                 question=question, answers=answers, result=room['result'], round=room['round'])
 
 
 def handler(origin):
     class Handler(BaseHTTPRequestHandler):
-        def log_message(self, fmt, *args):
+        def log_message(self, format, *args):
             pass
 
         def reply(self, body, status=200, kind='application/json; charset=utf-8'):
@@ -105,6 +123,7 @@ def handler(origin):
             self.send_header('Content-Type', kind)
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
+            self.send_header('Permissions-Policy', 'screen-wake-lock=(self)')
             self.send_header('Content-Length', str(len(body)))
             self.end_headers()
             self.wfile.write(body)

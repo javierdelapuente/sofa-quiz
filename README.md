@@ -4,6 +4,11 @@ A bilingual party-game collection for Android TV. The TV is the shared screen; p
 
 - **Reaction race / Reflejos:** Wait for the green TV cue; an early buzz disqualifies you from that round. The first valid buzz received by the server wins.
 - **Trivia / Preguntas:** Buzz in, then choose one of four answers on the phone. This first build has one sample question per language.
+- **Color match / Colores:** The TV shows a target color and its name. Pick the matching button on your phone. A wrong tap locks you out of the round; the first correct tap received by the server scores. The target is only returned to the host client.
+
+## HTTPS and wake lock
+
+Serve the phone page over trusted HTTPS to enable Screen Wake Lock in supporting browsers. Set the server's `--origin` to that HTTPS URL so QR codes use it. Keep this prototype behind a LAN source allowlist and use a reverse proxy rather than publishing its HTTP port. Devices which refuse the lock can still play, but may dim. Verify actual wake-lock behavior on phones, including idle and tab switching; the API being available does not guarantee a lock is granted.
 
 ## Run the LAN prototype
 

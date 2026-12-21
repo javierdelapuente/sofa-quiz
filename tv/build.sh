@@ -22,7 +22,7 @@ PY
 b="$ANDROID_BUILD_TOOLS"
 jar="$ANDROID_PLATFORM/android.jar"
 "$b/aapt2" compile --dir tv/res -o "$out/resources.zip"
-"$b/aapt2" link -I "$jar" --manifest tv/AndroidManifest.xml --version-code 1 --version-name 0.1.0 -o "$out/resources.apk" "$out/resources.zip"
+"$b/aapt2" link -I "$jar" --manifest tv/AndroidManifest.xml --version-code "${SOFA_VERSION_CODE:-2}" --version-name "${SOFA_VERSION_NAME:-0.2.0}" -o "$out/resources.apk" "$out/resources.zip"
 javac --release 8 -encoding UTF-8 -cp "$jar" -d "$out/classes" tv/MainActivity.java "$out/BuildTarget.java"
 "$b/d8" --lib "$jar" --min-api 24 --output "$out/dex" "$out"/classes/es/delapuente/sofaplay/*.class
 cp "$out/resources.apk" "$out/unaligned.apk"

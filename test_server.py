@@ -71,6 +71,23 @@ class GameTest(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as err:
             self.api('/start', room=room, token='bad')
         self.assertEqual(err.exception.code, 400)
+        err.exception.close()
+
+    def test_color_host_only_cue_and_one_score(self):
+        for language, blue in [('es', 'Azul'), ('en', 'Blue')]:
+            with self.subTest(language=language):
+                room, a, b, host = self.create(language, 'color')
+                n, target = host['round'], host['color']
+                self.assertEqual(host['answers'][1], blue)
+                self.assertIn(target, range(4))
+                self.assertIsNone(self.api('/state', room=room, token=a)['color'])
+                bad = self.api('/answer', room=room, token=a, round=n, choice=(target+1)%4)
+                self.assertTrue(bad['barred'])
+                self.assertEqual(self.api('/answer', room=room, token=a, round=n, choice=target)['phase'], 'open')
+                for _ in range(2):
+                    s = self.api('/answer', room=room, token=b, round=n, choice=target)
+                self.assertEqual(s['winner'], 'Tom')
+                self.assertEqual([p['score'] for p in s['players']], [0, 1])
 
 
 if __name__ == '__main__':
